@@ -292,6 +292,7 @@ const BUILDS={"람머스":[["J",["SA","PS","TM","IG","UD","AT"],"AA","IOv",["cc"
 const TYPE={F:'전사',A:'물리 암살자',C:'치명타 원딜',O:'적중 원딜',L:'물리 스킬 딜러',Y:'치명타 근접',M:'마법사',D:'지속 딜 마법사',K:'마법 암살자',G:'마법 전사',T:'탱커',W:'탱커 서포터',E:'유틸 서포터'};
 const LANE={B:'바론',J:'정글',M:'미드',D:'드래곤',S:'서포터'};
 const BOOTSET={PS:1,MT:1,BM:1,BG:1,IB:1,GG:1,BD:1};
+const PROTECT={RD:1,IE:1};
 // 가이드 자료가 없는 챔피언용 유형별 기본 빌드
 const FALL={F:['BC','PS','STG','DSU','DDN','GA'],A:['YG','BD','DUSK','SG','EON','GA'],C:['YTW','BG','NQ','IE','DR','BTH'],O:['BRK','BG','GR','TER','WE','GA'],
  L:['YG','BD','MUR','SG','EON','GA'],Y:['BRK','BG','ISB','IE','DR','GA'],M:['LE','BM','IO','RD','ZH','VS'],D:['BT','BM','RCS','LT','ZH','RD'],
@@ -364,7 +365,7 @@ function recommend(me,enemies,allies,laneIdx){
       const sc=e.heal>=4?92:e.heal===3?85:60;
       add(pick({F:'CC',Y:'CC',A:'CC',L:'CC',C:'MR',O:'MR',M:'MOR',D:'MOR',K:'MOR',G:'MOR',T:'TM',W:'TM'}),sc,'치유 감소 필요: '+names(e.healers));
     }
-    if(e.shield.length>=2)add(pick({F:'SF',A:'SF',L:'SF',M:'OT',D:'OT',K:'OT',G:'OT',E:'OT'}),e.shield.length>=3?72:55,'보호막 약화: '+names(e.shield));
+    if(e.shield.length>=2)add(pick({F:'SF',A:'SF',L:'SF',M:'OT',D:'OT',K:'OT',G:'OT',E:'OT'}),e.shield.length>=3?65:50,'보호막 약화: '+names(e.shield));
     if(e.tanks.length>=1){
       const sc=e.tanks.length>=3?90:e.tanks.length===2?82:48,why='앞라인 '+e.tanks.length+'명: '+names(e.tanks);
       add(pick({F:'DSU',A:'SG',L:'SG',C:'DR',Y:'DR',O:'TER',M:'VS',D:'VS',K:'VS',G:'VS'}),sc,why);
@@ -397,11 +398,12 @@ function recommend(me,enemies,allies,laneIdx){
   const list=Object.values(cand).sort((x,y)=>y.score-x.score),extra=[];
   list.forEach(c=>{const at=items.indexOf(c.code);if(at>=0){rows[at].keep=true;rows[at].why=c.why.join(' / ');rows[at].score=c.score;c.done=true;}});
   // 교체는 빌드의 마지막 두 칸에서만 한다. 앞쪽 핵심 아이템은 건드리지 않는다
-  const flex=items.map((c,i)=>i).filter(i=>i!==bootIdx).slice(-2).reverse();
+  // 라바돈, 무한의 대검처럼 빌드의 피해량을 책임지는 아이템은 교체 대상에서 뺀다
+  const flex=items.map((c,i)=>i).filter(i=>i!==bootIdx).slice(-2).reverse().filter(i=>!PROTECT[items[i]]);
   let fi=0,swaps=0;
   list.forEach(c=>{
     if(c.done)return;
-    if(c.score>=60&&swaps<2){
+    if(c.score>=80&&swaps<2){
       while(fi<flex.length&&rows[flex[fi]].keep)fi++;
       if(fi<flex.length){const s=flex[fi++];rows[s]={code:c.code,tag:'swap',why:c.why.join(' / '),was:items[s],score:c.score};swaps++;return;}
     }
