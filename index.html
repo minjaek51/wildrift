@@ -514,7 +514,7 @@ if(typeof module!=='undefined')module.exports={CH,BY,BUILDS,ITEM,RUNE,recommend,
   const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
   const group=c=>inS('TW',c.ar)?'gT':c.ar==='E'?'gE':c.d==='M'?'gM':'gP';
   const img=(kind,name)=>{const u=IMG[kind][norm(name)];return u?'<img src="'+u+'" alt="" loading="lazy" onerror="this.parentNode.classList.add(\'noimg\');var p=this.closest(\'.tile,.slot\');if(p)p.classList.add(\'noimg\');this.remove()">':'';};
-  const ico=(kind,name,round)=>{const i=img(kind,name);return '<span class="ico'+(round?' round':'')+'">'+(i||esc(norm(name).charAt(0)))+'</span>';};
+  const ico=(kind,name,round,lab)=>{const i=img(kind,name);return '<span class="ico'+(round?' round':'')+'">'+(i||esc(String(lab||name).replace(/\s/g,'').charAt(0)))+'</span>';};
   const count=a=>a.filter(Boolean).length;
 
   function slot(kind,i,n,next){
@@ -584,7 +584,7 @@ if(typeof module!=='undefined')module.exports={CH,BY,BUILDS,ITEM,RUNE,recommend,
     // 라인 선택
     if(r.lanes.length>1)h+='<div class="chips" style="padding:12px 0 0">'+r.lanes.map((l,i)=>'<button type="button" class="chip'+((S.laneIdx||0)===i?' on':'')+'" data-lane="'+i+'">'+LANE[l]+' 빌드</button>').join('')+'</div>';
     // 룬
-    const rn=c=>ico('rune',RUNE[c]?RUNE[c][1]:c,true);
+    const rn=c=>ico('rune',RUNE[c]?RUNE[c][1]:c,true,RUNE[c]?RUNE[c][0]:c);
     h+='<section class="panel"><h2>룬 · 챔피언 선택 중에 설정</h2>';
     r.runes.forEach(x=>{
       const R=RUNE[x.code]||[],kind=x.slot==='key'?'핵심 룬':(R[2]||'')+(x.slot==='sec'?' · 보조':'');
@@ -596,8 +596,8 @@ if(typeof module!=='undefined')module.exports={CH,BY,BUILDS,ITEM,RUNE,recommend,
     // 아이템
     const tagOf=x=>x.tag==='boot'?['core','신발']:x.tag==='bootswap'?['rec','신발 교체']:x.tag==='swap'?(x.score>=80?['must','교체 · 필수']:['rec','교체 · 권장']):x.keep?(x.score>=80?['must','핵심']:['rec','중요']):['core','기본'];
     const whyOf=x=>x.tag==='swap'?itemName(x.was)+' 대신. '+x.why:x.tag==='bootswap'?itemName(x.was)+' 대신. '+x.why:x.why||'가이드 빌드';
-    h+='<section class="panel"><h2>아이템 · '+esc(S.me)+(r.lane?' '+LANE[r.lane]:'')+' ('+esc(r.type)+')</h2><div class="path">'+r.rows.map(x=>{const t=tagOf(x);return '<div class="step">'+ico('item',ITEM[x.code]?ITEM[x.code][1]:x.code)+'<span class="tag '+t[0]+'">'+t[1].replace('교체 · ','')+'</span></div>';}).join('')+'</div>';
-    h+=r.rows.map(x=>{const t=tagOf(x);return '<div class="line">'+ico('item',ITEM[x.code]?ITEM[x.code][1]:x.code)+'<div class="tx"><div class="nm2">'+esc(itemName(x.code))+'</div><div class="why">'+esc(whyOf(x))+'</div></div><span class="tag '+t[0]+'">'+t[1]+'</span></div>';}).join('');
+    h+='<section class="panel"><h2>아이템 · '+esc(S.me)+(r.lane?' '+LANE[r.lane]:'')+' ('+esc(r.type)+')</h2><div class="path">'+r.rows.map(x=>{const t=tagOf(x);return '<div class="step">'+ico('item',ITEM[x.code]?ITEM[x.code][1]:x.code,false,ITEM[x.code]?ITEM[x.code][0]:x.code)+'<span class="tag '+t[0]+'">'+t[1].replace('교체 · ','')+'</span></div>';}).join('')+'</div>';
+    h+=r.rows.map(x=>{const t=tagOf(x);return '<div class="line">'+ico('item',ITEM[x.code]?ITEM[x.code][1]:x.code,false,ITEM[x.code]?ITEM[x.code][0]:x.code)+'<div class="tx"><div class="nm2">'+esc(itemName(x.code))+'</div><div class="why">'+esc(whyOf(x))+'</div></div><span class="tag '+t[0]+'">'+t[1]+'</span></div>';}).join('');
     if(r.up)h+='<p class="small">신발 강화: '+esc(itemName(r.up))+'</p>';
     if(r.extra.length)h+='<p class="small">상황에 따라 고려: '+r.extra.map(x=>esc(itemName(x.code))+' ('+esc(x.why[0])+')').join(', ')+'</p>';
     h+='<p class="small">'+(r.has?'기본 빌드와 룬은 wr-meta.com '+esc(S.me)+' 가이드(패치 7.3)에서 가져왔고, 교체와 강조는 입력한 조합으로 계산했습니다.'+(r.given&&r.given<6?' 가이드에 '+r.given+'개까지만 나와 있어 나머지는 유형 기준으로 채웠습니다.':''):'이 챔피언은 가이드 자료가 없어 '+esc(r.type)+' 유형의 일반 빌드를 보여줍니다.')+'</p>';
