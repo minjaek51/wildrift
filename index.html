@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>와리 조합별 빌드 추천</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* 위쪽 보드에 조합이 쌓이고, 아래는 고르는 화면과 추천 화면이 번갈아 나온다. 단일 어두운 테마. */
+:root{
+  color-scheme:dark;
+  --bg:#0d1420; --panel:#151f31; --panel2:#1d2a42; --line:#2a3a58;
+  --text:#e9eef7; --muted:#8f9db8;
+  --me:#e8bd62; --enemy:#e56a61; --ally:#62aaea;
+  --ad:#c0583f; --ap:#4d6bd0; --good:#58c08a;
+  --font:"IBM Plex Sans KR",-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);font-size:15px;line-height:1.5;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+img{max-width:100%;display:block}
+.wrap{max-width:560px;margin:0 auto;padding:0 14px 96px}
+/* 보드 */
+.board{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0 10px;border-bottom:1px solid var(--line)}
+.board-in{display:grid;grid-template-columns:76px minmax(0,1fr);gap:10px;align-items:stretch}
+.teams{display:flex;flex-direction:column;gap:6px;min-width:0}
+.team{display:grid;grid-template-columns:30px repeat(5,minmax(0,1fr));gap:5px;align-items:center}
+.tl{font-size:11.5px;font-weight:700;border-radius:6px;padding:2px 0;text-align:center;border:1px solid transparent;background:transparent}
+.tl.enemy{color:var(--enemy)} .tl.ally{color:var(--ally)}
+.tl.on.enemy{background:var(--enemy);color:#2a0b08} .tl.on.ally{background:var(--ally);color:#06213a}
+.slot{position:relative;aspect-ratio:1/1;width:100%;border-radius:9px;border:1.5px dashed var(--line);background:var(--panel);padding:0;overflow:hidden;color:var(--muted);font-size:16px;font-weight:500}
+.slot.filled{border-style:solid}
+.slot.me{border-color:var(--me)} .slot.enemy.filled{border-color:var(--enemy)} .slot.ally.filled{border-color:var(--ally)}
+.slot.next{border-style:solid;border-color:var(--text);box-shadow:0 0 0 2px rgba(233,238,247,.18)}
+.slot img{width:100%;height:100%;object-fit:cover}
+.slot .cap{position:absolute;left:0;right:0;bottom:0;font-size:9.5px;font-weight:600;line-height:1.25;padding:8px 2px 2px;background:linear-gradient(transparent,rgba(5,9,16,.92));color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.slot.noimg .cap{position:static;background:none;white-space:normal;padding:0 2px;font-size:10.5px;color:var(--text);display:flex;align-items:center;justify-content:center;height:100%;word-break:keep-all}
+.meslot{display:flex;flex-direction:column;gap:3px}
+.meslot .slot .cap{font-size:11px}
+.meslot .slot.noimg .cap{font-size:13px}
+.melabel{font-size:11.5px;font-weight:700;color:var(--me);text-align:center}
+.melabel.on{background:var(--me);color:#2a1d03;border-radius:6px}
+.slot:focus-visible,.chip:focus-visible,.tile:focus-visible,.btn:focus-visible,.tl:focus-visible{outline:2px solid var(--me);outline-offset:2px}
+/* 글자로 채우기 */
+.auto{margin-top:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:10px 12px}
+.auto summary{font-size:13.5px;font-weight:600;cursor:pointer}
+.auto label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
+.auto input,.auto textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:9px;color:var(--text);font:inherit;font-size:14px;padding:8px 10px}
+.auto textarea{resize:vertical}
+.auto .btn{margin-top:10px;width:100%}
+.auto .note{margin-top:8px}
+/* 고르는 화면 */
+.pickhead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:12px 0 8px}
+.pickhead strong{font-size:15px}
+.pickhead span{font-size:12px;color:var(--muted)}
+#q{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--text);font:inherit;padding:10px 12px}
+#q:focus{outline:2px solid var(--me);outline-offset:1px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:8px 0 10px}
+.chip{flex:0 0 auto;border:1px solid var(--line);background:transparent;border-radius:999px;padding:5px 13px;font-size:13px;color:var(--muted)}
+.chip.on{background:var(--text);border-color:var(--text);color:#0d1420;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px 6px}
+.tile{background:none;border:0;padding:0;display:flex;flex-direction:column;gap:3px;align-items:stretch;min-width:0}
+.tile .face{position:relative;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:var(--panel2);border:1.5px solid var(--line)}
+.tile .face img{width:100%;height:100%;object-fit:cover}
+.tile .nm{font-size:11px;line-height:1.25;color:var(--muted);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile.noimg .face{display:flex;align-items:center;justify-content:center;padding:2px;font-size:11.5px;font-weight:600;line-height:1.2;word-break:keep-all;text-align:center;border-bottom-width:3px}
+.tile.noimg .nm{display:none}
+.tile.noimg.gP .face{border-bottom-color:var(--ad)} .tile.noimg.gM .face{border-bottom-color:var(--ap)} .tile.noimg.gT .face{border-bottom-color:#8a97ad} .tile.noimg.gE .face{border-bottom-color:var(--good)}
+.tile:active .face{border-color:var(--text)}
+.tile[disabled]{opacity:.25;cursor:default}
+.sub{grid-column:1/-1;font-size:12px;color:var(--muted);padding-top:2px}
+/* 추천 화면 */
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:13px;margin-top:12px}
+h2{font-size:13px;margin:0 0 10px;color:var(--muted);font-weight:600}
+.threats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:10px}
+.threat{display:flex;flex-direction:column;gap:3px;align-items:center;min-width:0}
+.threat .face{width:100%;aspect-ratio:1/1;border-radius:9px;overflow:hidden;background:var(--panel2);border:1.5px solid var(--enemy);display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600;text-align:center;word-break:keep-all;padding:0}
+.threat .face img{width:100%;height:100%;object-fit:cover}
+.threat .tg{font-size:10px;line-height:1.3;color:var(--muted);text-align:center;word-break:keep-all}
+.threat .tg b{color:#f3b1ac;font-weight:600}
+.bar{display:flex;height:24px;border-radius:7px;overflow:hidden;font-size:12px;font-weight:600;background:var(--panel2)}
+.bar span{display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;color:#fff}
+.bar .ad{background:var(--ad)} .bar .ap{background:var(--ap)}
+.facts{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.fact{font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.fact.hot{border-color:var(--enemy);color:#f3b1ac}
+.fact.mid{border-color:var(--me);color:#f0d59a}
+.ico{flex:0 0 auto;width:44px;height:44px;border-radius:9px;overflow:hidden;background:var(--panel2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;color:var(--muted)}
+.ico img{width:100%;height:100%;object-fit:cover}
+.ico.round{border-radius:50%;background:#0a0f18}
+.line{display:flex;gap:11px;align-items:center}
+.line + .line{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.line .tx{flex:1;min-width:0}
+.nm2{font-weight:600;font-size:15px}
+.why{color:var(--muted);font-size:12.5px;line-height:1.45}
+.kind{font-size:11px;color:var(--muted);font-weight:500;margin-left:6px}
+.path{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-bottom:12px}
+.step{display:flex;flex-direction:column;gap:4px;align-items:center;min-width:0}
+.step .ico{width:100%;height:auto;aspect-ratio:1/1}
+.tag{font-size:10.5px;font-weight:600;padding:1px 7px;border-radius:999px;white-space:nowrap}
+.tag.core{background:#2a3b5d;color:#c5d2ea}
+.tag.must{background:#5c2622;color:#f6b9b4}
+.tag.rec{background:#55441c;color:#f2d896}
+.tag.opt{background:#20392f;color:#a9dfc2}
+.note{font-size:13px;color:var(--muted);margin:0}
+.note + .note{margin-top:6px}
+.small{font-size:12px;color:var(--muted);margin:10px 0 0}
+/* 아래 고정 버튼 */
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:6;background:linear-gradient(transparent,var(--bg) 35%);padding:18px 14px 14px}
+.dock-in{max-width:532px;margin:0 auto;display:flex;gap:8px}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:11px;padding:11px 14px;font-size:14px;font-weight:600}
+.btn.main{flex:1;background:var(--me);border-color:var(--me);color:#2a1d03}
+.btn[disabled]{opacity:.4;cursor:default}
+footer{font-size:11.5px;color:var(--muted);line-height:1.6;margin-top:16px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="board"><div class="board-in" id="board"></div></div>
+  <details class="auto" id="auto">
+    <summary>스크린샷 글자로 한 번에 채우기</summary>
+    <label for="nick">게임 닉네임 (내 챔피언을 찾는 데 씁니다)</label>
+    <input id="nick" type="text" autocomplete="off" placeholder="게임에서 쓰는 닉네임">
+    <label for="ocr">챔피언 선택 화면에서 뽑은 글자</label>
+    <textarea id="ocr" rows="4" placeholder="단축어가 복사한 글자를 여기에 붙여넣으세요"></textarea>
+    <button type="button" class="btn" id="fill">자동으로 채우기</button>
+    <p class="note" id="fillmsg"></p>
+  </details>
+  <div id="view"></div>
+  <footer id="foot"></footer>
+</div>
+<div class="dock"><div class="dock-in" id="dock"></div></div>
+
+<script id="engine">
+/* 이름|라인|유형|피해|CC(0-3)|회복(0-2)|특성
+   라인 B바론 J정글 M미드 D드래곤 S서포터
+   유형 F전사 A물리암살 C치명타원딜 O적중원딜 L물리스킬딜러 Y치명타근접 M마법사 D지속마법 K마법암살 G마법전사 T탱커 W탱커서폿 E유틸서폿
+   피해 P물리 M마법 X혼합
+   특성 t앞라인 b돌진·암살 a평타의존 c치명타 s보호막 p견제 x제압 */
+const RAW=`가렌|B|F|P|1|1|t
+갈리오|MS|T|M|3|0|t
+그라가스|JBM|T|M|3|1|tb
+그레이브즈|J|L|P|1|0|ab
+그웬|BJ|G|M|0|1|a
+나르|B|F|P|3|0|ta
+나미|S|E|M|3|2|s
+나서스|B|F|P|1|1|ta
+노라|M|M|M|2|0|p
+노틸러스|SB|W|M|3|0|t
+녹턴|J|A|P|2|0|ba
+누누와 윌럼프|J|T|M|3|1|t
+니달리|J|K|M|0|1|bp
+닐라|D|Y|P|1|1|acs
+다리우스|BJ|F|P|1|1|t
+다이애나|JM|K|M|2|0|b
+드레이븐|D|C|P|1|0|ac
+라이즈|M|D|M|2|0|
+라칸|S|W|M|3|1|s
+람머스|J|T|M|3|0|t
+럭스|MS|M|M|2|0|ps
+럼블|B|G|M|1|0|
+레넥톤|B|F|P|2|1|b
+레오나|S|W|M|3|0|t
+렐|S|W|M|3|0|t
+렝가|J|A|P|1|1|b
+루시안|D|C|P|0|0|ab
+룰루|S|E|M|2|0|s
+리 신|J|F|P|2|1|b
+리븐|BJ|F|P|2|0|bs
+리산드라|M|M|M|3|0|b
+릴리아|J|G|M|2|1|
+마스터 이|J|Y|P|0|1|ac
+마오카이|S|W|M|3|1|t
+말파이트|BS|T|M|3|0|t
+멜|M|M|M|2|0|ps
+모데카이저|B|G|M|1|1|ts
+모르가나|MS|M|M|3|0|s
+문도 박사|BJ|T|X|1|2|t
+미스 포츈|D|L|P|1|0|apc
+밀리오|S|E|M|2|2|s
+바드|S|E|M|3|1|
+바루스|D|L|P|2|0|ap
+바이|J|F|P|3|0|bs
+베이가|MS|M|M|3|0|b
+베인|BD|O|P|1|0|a
+벡스|M|M|M|2|0|b
+벨코즈|MS|M|M|2|0|p
+볼리베어|BJ|F|X|2|1|t
+브라움|S|W|M|3|0|t
+브랜드|MS|D|M|1|0|p
+블라디미르|BM|D|M|0|2|
+블리츠크랭크|S|W|M|3|0|t
+비에고|J|Y|P|1|1|acb
+빅토르|M|M|M|2|0|
+뽀삐|B|T|P|3|0|t
+사미라|D|C|P|1|1|acb
+사이온|B|T|P|3|0|t
+사일러스|BJM|K|M|2|2|b
+세나|S|L|P|1|2|as
+세라핀|S|E|M|3|1|s
+세트|BS|F|P|2|1|t
+소나|S|E|M|2|2|s
+소라카|S|E|M|2|2|
+쉔|BJ|T|X|2|0|ts
+쉬바나|J|F|X|1|0|t
+스몰더|BD|L|X|1|0|p
+스웨인|MS|D|M|2|2|t
+스카너|J|T|X|3|0|tx
+시비르|D|C|P|0|0|ac
+신 짜오|J|F|P|2|1|a
+신드라|M|M|M|2|0|b
+신지드|B|G|M|2|0|t
+쓰레쉬|S|W|M|3|0|t
+아리|M|M|M|2|0|b
+아무무|J|T|M|3|0|t
+아우렐리온 솔|M|D|M|2|0|
+아칼리|BM|K|M|0|0|b
+아크샨|M|C|P|0|0|ab
+아트록스|BJ|F|P|2|2|
+알리스타|S|W|M|3|1|t
+암베사|BJ|F|P|1|1|b
+애니|M|M|M|2|0|b
+애쉬|D|C|P|2|0|ac
+야스오|BM|Y|P|2|0|ac
+에코|JM|K|M|2|1|b
+오공|BJ|F|P|2|0|b
+오로라|M|M|M|2|0|b
+오른|BS|T|X|3|0|t
+오리아나|M|M|M|2|0|s
+올라프|BJ|F|P|1|2|a
+요네|BJM|Y|X|2|1|ac
+우르곳|B|F|P|2|0|tx
+워윅|J|F|X|2|2|ax
+유나라|D|C|P|0|0|ac
+유미|S|E|M|1|2|s
+이렐리아|B|F|P|2|1|ab
+이블린|J|K|M|1|0|b
+이즈리얼|D|L|X|0|0|p
+자르반 4세|J|F|P|2|0|tbs
+자야|D|C|P|2|0|ac
+자이라|MS|M|M|3|0|p
+잔나|S|E|M|3|1|s
+잭스|BJ|F|X|2|0|a
+제드|JM|A|P|0|0|b
+제리|D|C|X|0|0|ac
+제이스|BM|L|P|1|0|pb
+조이|M|M|M|2|0|pb
+직스|M|M|M|1|0|p
+진|D|L|P|2|0|apc
+질리언|S|E|M|2|0|
+징크스|D|C|P|2|0|ac
+초가스|BJ|T|M|3|1|t
+카르마|S|E|M|1|0|sp
+카밀|B|F|P|2|0|b
+카사딘|M|K|M|1|0|b
+카이사|D|O|X|0|0|ab
+카직스|J|A|P|0|1|b
+카타리나|M|K|M|0|0|b
+칼리스타|BD|O|P|1|0|a
+케넨|BM|G|M|3|0|b
+케이틀린|D|C|P|1|0|acp
+케인|J|F|P|1|2|b
+케일|B|G|X|1|1|a
+코그모|D|O|X|1|0|a
+코르키|D|L|X|0|0|p
+크산테|B|T|P|3|0|t
+킨드레드|J|O|P|1|0|ac
+탈론|J|A|P|0|0|b
+탈리야|M|M|M|3|0|
+트리스타나|MD|C|P|1|0|acb
+트린다미어|BJ|Y|P|1|1|ac
+트위스티드 페이트|M|M|M|2|0|
+트위치|JD|O|P|1|0|acb
+티모|BM|G|M|1|0|p
+파이크|S|A|P|3|1|b
+판테온|J|F|P|2|0|b
+피들스틱|J|D|M|3|2|
+피오라|B|F|P|1|2|a
+피즈|JM|K|M|2|0|b
+하이머딩거|M|D|M|2|0|p
+헤카림|J|F|P|2|1|b
+흐웨이|MS|M|M|3|0|ps`;
+const CH=RAW.split('\n').map(l=>{const [n,la,ar,d,cc,h,f]=l.split('|');return {n,la,ar,d,cc:+cc,h:+h,f:f||''};});
+const BY={};CH.forEach(c=>BY[c.n]=c);
+const ITEM={"SA":["태양불꽃 방패","Sunfire Aegis",0],"PS":["판금 장화","Plated Steelcaps",0],"TM":["가시 갑옷","Thornmail",0],"IG":["얼어붙은 건틀릿","Iceborn Gauntlet",0],"UD":["끝없는 절망","Unending Despair",0],"AT":["아마란스의 쌍둥이 방패","Amaranth's Twinguard",1],"SC":["이글거리는 왕관","Searing Crown",1],"MT":["헤르메스의 발걸음","Mercury's Treads",0],"LT":["리안드리의 고통","Liandry's Torment",0],"M12":["열두 번째 시간의 망토","Mantle of the Twelfth Hour",1],"HS":["강철심장","Heartsteel",0],"FN":["대자연의 힘","Force of Nature",0],"BT":["검은불꽃 횃불","Blackfire Torch",0],"BM":["마나의 장화","Boots of Mana",1],"LB":["리치베인","Lich Bane",0],"RD":["라바돈의 죽음모자","Rabadon's Deathcap",0],"ZH":["존야의 모래시계","Zhonya's Hourglass",0],"HC":["마법공학 조준경 C44","Hexoptics C44",0],"BG":["광전사의 군화","Berserker's Greaves",0],"RH":["루난의 허리케인","Runaan's Hurricane",0],"IE":["무한의 대검","Infinity Edge",0],"DR":["도미닉 경의 인사","Dominik's Regards",0],"GF":["돌풍","Galeforce",0],"BMS":["검은 안개 낫","Black Mist Scythe",0],"IB":["명석함의 아이오니아 장화","Ionian Boots of Lucidity",0],"HE":["조화의 메아리","Harmonic Echo",1],"AC":["불타는 향로","Ardent Censer",0],"RE":["구원","Redemption",0],"SFW":["흐르는 물의 지팡이","Staff of Flowing Water",0],"HR":["공허한 광휘","Hollow Radiance",0],"SS":["스태틱의 단검","Statikk Shiv",0],"GR":["구인수의 격노검","Guinsoo's Rageblade",0],"BOM":["산악 방벽","Bulwark of the Mountain",0],"LIS":["강철의 솔라리 펜던트","Locket of the Iron Solari",0],"RV":["광휘의 미덕","Radiant Virtue",0],"DD":["황혼과 새벽","Dusk and Dawn",0],"IO":["무한의 구슬","Infinity Orb",1],"VS":["공허의 지팡이","Void Staff",0],"ER":["정수 약탈자","Essence Reaver",0],"GG":["탐식의 장화","Gluttonous Greaves",1],"BC":["칠흑의 양날 도끼","Black Cleaver",0],"SOS":["쇼진의 창","Spear of Shojin",0],"RFC":["고속 연사포","Rapid Firecannon",0],"NT":["내셔의 이빨","Nashor's Tooth",0],"MAL":["악의","Malignance",0],"ZC":["지크의 융합","Zeke's Convergence",0],"GS":["가고일 돌갑옷","Gargoyle Stoneplate",0],"FH":["얼어붙은 심장","Frozen Heart",0],"TF":["삼위일체","Trinity Force",0],"BRK":["몰락한 왕의 검","Blade of the Ruined King",0],"WE":["마법사의 최후","Wit's End",0],"STG":["스테락의 도전","Sterak's Gage",0],"ROA":["영겁의 지팡이","Rod of Ages",0],"BV":["밴시의 장막","Banshee's Veil",0],"DUSK":["드락사르의 황혼검","Duskblade of Draktharr",0],"BD":["역동의 장화","Boots of Dynamism",1],"SG":["세릴다의 원한","Serylda's Grudge",0],"SF":["독사의 송곳니","Serpent's Fang",0],"GA":["수호 천사","Guardian Angel",0],"RCS":["라일라이의 수정홀","Rylai's Crystal Scepter",0],"WA":["워모그의 갑옷","Warmog's Armor",0],"RM":["균열 생성기","Riftmaker",0],"STS":["폭풍 쇄도","Stormsurge",0],"YTW":["윤 탈 야생화살","Yun Tal Wildarrows",0],"EC":["월식","Eclipse",0],"DDN":["죽음의 무도","Death's Dance",0],"EOH":["헬리아의 메아리","Echoes of Helia",0],"TH":["거대한 히드라","Titanic Hydra",0],"DS":["여명의 장막","Dawnshroud",1],"KS":["크라켄 학살자","Kraken Slayer",0],"TER":["종착역","Terminus",0],"EH":["실험적 마공학판","Experimental Hexplate",0],"LE":["루덴의 메아리","Luden's Echo",0],"ISB":["불멸의 철갑궁","Immortal Shieldbow",0],"DSU":["신성한 파괴자","Divine Sunderer",0],"MUR":["무라마나","Muramana",0],"SE":["대천사의 포옹","Seraph's Embrace",0],"SSK":["갈라진 하늘","Sundered Sky",0],"STB":["발걸음 분쇄기","Stridebreaker",0],"TC":["징수의 총","The Collector",0],"YG":["요우무의 유령검","Youmuu's Ghostblade",0],"EON":["밤의 끝자락","Edge of Night",0],"KV":["기사의 맹세","Knight's Vow",0],"OB":["대군주의 피갑옷","Overlord's Bloodmail",0],"NQ":["나보리 신속검","Navori Quickblades",0],"BTH":["피바라기","Bloodthirster",0],"HRB":["마법공학 로켓 벨트","Hextech Rocketbelt",0],"BLC":["피흘리는 자의 저주","Bloodletter's Curse",1],"IM":["제국의 명령","Imperial Mandate",0],"DMP":["망자의 갑옷","Dead Man's Plate",0],"FB":["악마사냥꾼의 화살","Fiendhunter Bolts",1],"MB":["자기 폭발기","Magnetic Blaster",1],"CB":["무덤꽃","Cryptbloom",0],"HB":["선체파괴자","Hullbreaker",0],"YT":["요들 덫","Yordle Trap",1],"MR":["필멸자의 운명","Mortal Reminder",0],"GD":["선혈포식자","Goredrinker",0],"MS":["헤르메스의 시미터","Mercurial Scimitar",0],"OT":["오세아니드의 삼지창","Oceanid's Trident",1],"MOR":["모렐로노미콘","Morellonomicon",0],"MAW":["맬모셔스의 아귀","Maw of Malmortius",0],"RO":["란두인의 예언","Randuin's Omen",0],"KR":["케이닉 루컨","Kaenic Rookern",0],"CC":["화공 펑크 사슬검","Chempunk Chainsword",0],"AA":["무장 진격","Armored Advance",1],"CLC":["사슬끈 분쇄기","Chainlaced Crushers",1],"SPS":["주문술사의 신발","Spellslinger's Shoes",1],"GMG":["총기 금속 군화","Gunmetal Greaves",1],"CL":["핏빛 명석함","Crimson Lucidity",1],"IT":["불멸의 발걸음","Immortal Treds",1],"ACB":["갑옷 분쇄 장화","Armorcrusher Boots",1]};
+const RUNE={"CQ":["정복자","Conqueror","key",0],"EL":["감전","Electrocute","key",0],"LTm":["치명적 속도","Lethal Tempo","key",0],"FF":["기민한 발놀림","Fleet Footwork","key",0],"GU":["착취의 손아귀","Grasp of Undying","key",0],"GDn":["수호자","Guardian","key",0],"AE":["콩콩이 소환","Aery","key",0],"ACt":["신비로운 유성","Arcane Comet","key",0],"PR":["난입","Phase Rush","key",0],"FS":["선제공격","First Strike","key",0],"IOv":["얼음 군주","Ice Overlord","key",1],"EM":["강화","Empowerment","key",1],"DH":["어둠의 수확","Dark Harvest","key",0],"dem":["철거","Demolish","결의",0],"bp":["뼈 방패","Bone Plating","결의",0],"og":["과잉성장","Overgrowth","결의",0],"sw":["재생의 바람","Second Wind","결의",0],"cc":["거인의 용기","Courage of the Colossus","결의",1],"us":["불굴","Unshakeable","결의",1],"fl":["생명의 샘","Font of Life","결의",0],"rv":["소생","Revitalize","결의",0],"ps":["끈기","Perseverance","결의",1],"si":["돌발 일격","Sudden Impact","지배",0],"ca":["연쇄 공격","Chain Assault","지배",1],"ec":["사냥의 증표","Eyeball Collection","지배",1],"cs":["비열한 한 방","Cheap Shot","지배",0],"hu":["오만","Hubris","지배",1],"zw":["좀비 와드","Zombie Ward","지배",0],"ea":["강화 공격","Empowered Attack","지배",1],"ty":["폭군","Tyrant","지배",1],"br":["무자비","Brutal","정밀",1],"cg":["최후의 일격","Coup de Grace","정밀",0],"la":["전설: 민첩함","Legend: Alacrity","정밀",0],"lb":["전설: 핏빛 길","Legend: Bloodline","정밀",0],"lh":["전설: 가속","Legend: Haste","정밀",0],"tr":["승전보","Triumph","정밀",0],"ls":["최후의 저항","Last Stand","정밀",0],"bz":["전투 열의","Battle Zeal","정밀",1],"cd":["체력차 극복","Cut Down","정밀",0],"mb":["마나순환 팔찌","Manaflow Band","영감",0],"tc":["깨달음","Transcendence","영감",0],"sc":["주문 작열","Scorch","영감",0],"bo":["식물학자","Botanist","영감",1],"hf":["마법공학 점멸기","Hextech Flashtraption","영감",0],"ce":["기민함","Celerity","영감",0],"nc":["빛의 망토","Nimbus Cloak","영감",0],"ax":["절대 원칙 비전술사","Axiom Arcanist","영감",1],"af":["절대 집중","Absolute Focus","영감",0]};
+const SPELL={"F":"점멸","I":"점화","S":"강타","G":"유체화","H":"회복","B":"방어막","E":"탈진","T":"순간이동","C":"정화"};
+const BUILDS={"람머스":[["J",["SA","PS","TM","IG","UD","AT"],"AA","IOv",["cc","bp","og"],"ce",["F","S"]]],"아무무":[["J",["SC","MT","LT","TM","AT","M12"],"CLC","IOv",["us","bp","og"],"tc",["F","S"]]],"쉔":[["B",["HS","PS","SA","TM","FN","AT"],"AA","GU",["dem","sw","og"],"si",["F","I"]]],"아리":[["M",["BT","BM","LB","RD","ZH"],"SPS","EL",["mb","tc","sc"],"cg",["F","I"]]],"징크스":[["D",["HC","BG","RH","IE","DR","GF"],"GMG","LTm",["br","cg","la"],"bp",["F","G"]]],"소라카":[["S",["BMS","IB","HE","AC","RE","SFW"],"CL","AE",["fl","bp","rv"],"tc",["F","H"]]],"그웬":[["B",["DD","BM","NT","RM","RD","ZH"],"SPS","CQ",["dem","bp","og"],"si",["F","G"]],["J",[],"SPS","CQ",["br","cg","la"],"og",["F","S"]]],"스카너":[["J",["SA","PS","HR","UD","TM","AT"],"AA","IOv",["us","bp","og"],"nc",["F","S"]]],"칼리스타":[["D",["SS","BG","GR"],"GMG","LTm",["br","cg","la"],"si",["F","H"]]],"브라움":[["S",["BOM","PS","LIS","RV","AT"],"AA","GDn",["fl","sw","og"],"tc",["F","H"]]],"에코":[["M",["DD","BM","IO","RD","ZH","VS"],"SPS","FF",["si","ca","ec"],"bp",["F","B"]]],"스몰더":[["D",["ER","GG","BC","SOS","RFC","IE"],"IT","FF",["br","cg","la"],"bp",["F","B"]]],"티모":[["B",["NT","BM","LT","MAL","IO","RD"],"SPS","FF",["br","cg","la"],"si",["F","B"]]],"말파이트":[["B",["IG","PS","TM","ZC","GS","AT"],"AA","GU",["dem","sw","og"],"mb",["F","I"]],["S",["BOM","PS","IG","ZC","FH","AT"],"AA","",[],"",[]]],"쉬바나":[["J",["TF","GG","BRK","WE","STG","AT"],"IT","CQ",["tr","cg","lb"],"og",["F","S"]]],"갈리오":[["M",["ROA","BM","IO","RD","LB","BV"],"SPS","EL",["si","ca","ec"],"bp",["F","B"]]],"흐웨이":[["M",["BT","BM","IO","RD","ZH","VS"],"SPS","ACt",["mb","tc","sc"],"bp",["F","G"]]],"녹턴":[["J",["DUSK","BD","TF","SG","SF","GA"],"GMG","CQ",["si","ca","ec"],"bp",["F","S"]]],"신드라":[["M",["BT","BM","IO","RD","ZH","VS"],"SPS","FS",["bo","tc","sc"],"bp",["F","I"]]],"모르가나":[["S",["BMS","BM","BT","LT","ZH","RCS"],"SPS","ACt",["hf","tc","sc"],"bp",["F","H"]],["M",["BT","BM","LT","ZH","RCS","RD"],"SPS","ACt",["bo","tc","sc"],"bp",["F","I"]]],"크산테":[["B",["IG","PS","UD","AT","TM"],"AA","GU",["us","sw","og"],"lh",["F","T"]]],"브랜드":[["M",["BT","BM","RCS","LT","ZH"],"SPS","EL",["bo","tc","sc"],"bp",["F","I"]]],"쓰레쉬":[["S",["BOM","PS","LIS","WA","FH","AT"],"AA","IOv",["fl","bp","og"],"hf",["F","H"]]],"모데카이저":[["B",["RCS","PS","RM","LT"],"AA","CQ",["dem","sw","og"],"tc",["F","I"]]],"자이라":[["S",["BMS","BM","BT","LT","RCS","RD"],"SPS","ACt",["cs","ca","ec"],"tc",["F","I"]],["M",["BT","BM","LT","RD","ZH","VS"],"SPS","ACt",["bo","tc","sc"],"bp",["F","I"]]],"누누와 윌럼프":[["J",["SA","MT","TM","HR"],"CLC","IOv",["cc","sw","og"],"tc",["F","S"]]],"자르반 4세":[["J",["TF","PS","BC","STG","FH","AT"],"AA","CQ",["us","bp","og"],"tr",["F","S"]]],"코그모":[["D",["BRK","BG","GR","RH"],"GMG","LTm",["br","cg","la"],"bp",["F","G"]]],"블라디미르":[["M",["STS","BM","IO","RD","ZH","VS"],"SPS","PR",["bo","tc","sc"],"bp",["F","G"]]],"애쉬":[["D",["YTW","BG","RH","IE"],"GMG","LTm",["br","cg","la"],"bp",["F","G"]]],"암베사":[["B",["EC","PS","BC","STG","DDN"],"AA","CQ",["dem","sw","og"],"lh",["F","I"]]],"소나":[["S",["BMS","IB","EOH","AC","RE","HE"],"CL","FF",["fl","bp","rv"],"tc",["F","H"]]],"문도 박사":[["J",["HS","PS","SA","TH","GS","AT"],"AA","CQ",["cc","sw","og"],"ls",["F","S"]]],"빅토르":[["M",["BT","BM","LB","RD","ZH","VS"],"SPS","ACt",["ea","ca","ec"],"tc",["F","I"]]],"릴리아":[["J",["LT","BM","RM","ZH","RCS","RD"],"SPS","PR",["bz","cg","lb"],"tc",["F","S"]]],"오로라":[["M",["STS","BM","IO","RD","ZH"],"SPS","EL",["si","ca","ec"],"bp",["F","I"]]],"레오나":[["S",["BOM","PS","LIS","DS","WA","AT"],"AA","IOv",["us","sw","og"],"hf",["F","H"]]],"초가스":[["B",["HS","MT","HR","TM","FN","AT"],"CLC","GU",["dem","sw","og"],"ax",["F","T"]]],"베인":[["D",["KS","BG","GR","TER","EH","BRK"],"GMG","LTm",["br","cg","la"],"bp",["F","C"]]],"베이가":[["M",["LE","BM","STS","RD","ZH","VS"],"SPS","EL",["bo","tc","sc"],"bp",["F","I"]],["S",["BMS","BM","LE","STS","ZH","RD"],"SPS","EL",["cs","ca","zw"],"cd",["F","I"]]],"요네":[["M",["BRK","BG","ISB","IE","DR","GA"],"GMG","LTm",["br","cg","la"],"bp",["F","I"]]],"다리우스":[["B",["DSU","PS","SOS","STG"],"AA","CQ",["dem","bp","og"],"lh",["F","G"]]],"바루스":[["D",["SS","BG","GR","TER"],"GMG","LTm",["br","cg","la"],"bp",["F","G"]]],"카이사":[["D",["SS","BG","GR","NT"],"GMG","LTm",["br","cg","lb"],"bp",["F","G"]]],"이즈리얼":[["D",["TF","GG","MUR","SG","RM","BRK"],"IT","EM",["br","cg","lb"],"bp",["F","E"]]],"오리아나":[["M",["BT","BM","IO","ZH","RD","VS"],"SPS","CQ",["bo","tc","nc"],"bp",["F","I"]]],"카사딘":[["M",["ROA","BM","SE","RD","MAL","VS"],"SPS","FS",["bo","af","nc"],"si",["F","I"]]],"오공":[["B",["DSU","PS","SSK","BC","UD","AT"],"AA","GU",["dem","sw","og"],"br",["F","B"]]],"올라프":[["J",["STB","MT","EH","STG","DDN","AT"],"CLC","CQ",["tr","ls","la"],"og",["F","S"]]],"피들스틱":[["J",["MAL","BM","LT","ZH","IO","RD"],"SPS","FS",["si","ca","ec"],"og",["F","S"]]],"잔나":[["S",["BOM","IB","HE","RE","AC","EOH"],"CL","AE",["fl","bp","rv"],"tc",["F","H"]]],"오른":[["B",["HS","PS","SA","WA","UD","AT"],"AA","GU",["dem","sw","og"],"tc",["F","B"]]],"리산드라":[["M",["MAL","BM","IO","ZH","RD","VS"],"SPS","EL",["ax","af","sc"],"bp",["F","I"]]],"케넨":[["B",["STS","BM","IO","ZH","RD","VS"],"SPS","EL",["br","cg","la"],"bp",["F","B"]]],"킨드레드":[["J",["KS","GG","TC","DR","IE","GA"],"IT","EM",["br","cg","la"],"si",["F","S"]]],"케인":[["J",["YG","BG","EC","SG","DUSK","EON"],"GMG","FS",["si","hu","ec"],"og",["F","S"]]],"스웨인":[["M",["BT","BM","RCS","LT","ZH"],"SPS","CQ",["ax","tc","nc"],"bp",["F","G"]],["S",["ROA","PS","RCS","LT","ZH"],"AA","PR",["us","sw","og"],"mb",["F","G"]]],"카르마":[["S",["BMS","IB","EOH","HE","RE","AC"],"CL","AE",["fl","bp","rv"],"tc",["F","H"]]],"렐":[["S",["BOM","PS","ZC","RV","KV","AT"],"AA","IOv",["fl","bp","og"],"hf",["F","I"]]],"벨코즈":[["M",["BT","BM","IO","RD","ZH","VS"],"SPS","ACt",["bo","tc","sc"],"bp",["F","G"]],["S",["BMS","BM","LE","IO","ZH","RD"],"SPS","",[],"",[]]],"잭스":[["B",["TF","PS","SSK","ZH","DDN","STG"],"AA","GU",["dem","sw","og"],"si",["F","I"]]],"노틸러스":[["S",["BOM","PS","LIS","WA","TM","AT"],"AA","IOv",["cc","bp","og"],"hf",["F","H"]]],"자야":[["D",["YTW","BG","NQ","IE","DR","GA"],"GMG","CQ",["br","cg","la"],"bp",["F","G"]]],"판테온":[["J",["DUSK","BD","BRK","SG","TC","EON"],"ACB","EM",["br","cg","la"],"si",["F","S"]]],"세트":[["B",["STB","PS","OB","BC","SOS","AT"],"AA","GU",["dem","sw","og"],"br",["F","I"]]],"니달리":[["J",["BM","LB","RD","IO","ZH","VS"],"SPS","DH",["si","hu","ec"],"og",["F","S"]]],"나미":[["S",["BMS","IB","EOH","AC","RE","SFW"],"CL","AE",["fl","bp","rv"],"tc",["F","H"]]],"트위치":[["D",["TC","BG","FB","IE"],"GMG","LTm",["br","cg","la"],"si",["F","G"]]],"시비르":[["D",["YTW","BG","NQ","IE","DR","BTH"],"GMG","LTm",["br","cg","lb"],"bp",["F","G"]]],"사이온":[["B",["HS","PS","SA","TM","M12","AT"],"AA","GU",["dem","sw","og"],"tc",["F","G"]]],"애니":[["M",["MAL","BM","IO","HRB","RD","VS"],"SPS","EL",["hf","tc","sc"],"bp",["F","I"]]],"아우렐리온 솔":[["M",["BT","BM","RCS","LT","ZH","RD"],"SPS","ACt",["bo","af","sc"],"bp",["F","I"]]],"신 짜오":[["J",["TF","PS","SSK","BC","STG","GA"],"AA","CQ",["cc","bp","og"],"si",["F","S"]]],"하이머딩거":[["M",["BT","BM","LT","ZH","RD","VS"],"SPS","ACt",["bo","tc","sc"],"bp",["F","I"]]],"마오카이":[["J",["LT","PS","BLC","IM","UD","ZH"],"AA","IOv",["cc","bp","og"],"tc",["F","S"]]],"제리":[["D",["YTW","BG","RH","IE","DR","GA"],"GMG","CQ",["br","cg","la"],"bp",["F","G"]]],"다이애나":[["M",["DD","BM","IO","ZH","RD","VS"],"SPS","EL",["si","ca","ec"],"bp",["F","B"]],["J",["NT","BM","DD","ZH","RD","IO"],"SPS","EL",["si","ca","ec"],"bp",["F","S"]]],"나르":[["B",["TF","PS","BC","STG"],"","FF",["dem","bp","og"],"cd",["F","I"]]],"사미라":[["D",["TC","BG","IE","DR","ISB","BTH"],"GMG","CQ",["br","cg","lb"],"si",["F","E"]]],"뽀삐":[["B",["HS","PS","SA","TM"],"AA","GU",["sw","og"],"mb",["F","I"]],["J",["TF","MT","SSK","DMP"],"CLC","PR",["br","cg","lh"],"og",["F","S"]]],"코르키":[["D",["ER","GG","TC","IE","DR","BTH"],"IT","CQ",["br","cg","lb"],"bp",["F","G"]],["M",["TF","GG","MUR","TC","IE","GA"],"IT","CQ",["br","cg","lb"],"bp",["F","G"]]],"세나":[["S",["BMS","BD","BC","SS"],"ACB","FF",["ea","ty","zw"],"bp",["F","H"]]],"트위스티드 페이트":[["M",["ROA","BM","LB","MB","ZH","RD"],"SPS","FF",["br","cg","la"],"bp",["F","I"]]],"제드":[["M",["YG","IB","EC","SG"],"CL","CQ",["si","ca","ec"],"tc",["F","I"]]],"세라핀":[["S",["BMS","IB","AC","RE","HE","SFW"],"CL","AE",["fl","bp","rv"],"tc",["F","H"]],["M",["BT","BM","IO","RD","ZH","CB"],"SPS","",[],"",[]]],"탈론":[["J",["YG","BD","DUSK","SG","EON","GA"],"ACB","EL",["si","ca","ec"],"bp",["F","S"]]],"카직스":[["J",["YG","GG","EC","DUSK","SG","EON"],"IT","EL",["si","hu","ec"],"tc",["F","S"]]],"피오라":[["B",["TF","PS","HB","DDN","STG","AT"],"AA","CQ",["dem","sw","og"],"si",["F","B"]]],"럭스":[["S",["BMS","BM","LE","IO","RD","VS"],"SPS","ACt",["cs","ca","ec"],"tc",["F","H"]],["M",["LE","BM","STS","IO","RD","ZH"],"SPS","ACt",["cs","ca","ec"],"tc",["F","I"]]],"볼리베어":[["B",["DD","PS","NQ","UD","TM","AT"],"AA","GU",["dem","sw","ps"],"br",["F","I"]]],"워윅":[["J",["STB","BG","BRK","DDN"],"GMG","EM",["br","cg","la"],"og",["F","S"]]],"케이틀린":[["D",["TC","BG","IE","DR"],"GMG","LTm",["br","cg","la"],"bp",["F","E"]]],"럼블":[["B",["LT","BM","BLC","ZH","RD","RM"],"SPS","ACt",["br","cg","lb"],"bp",["F","I"]]],"밀리오":[["S",["BOM","BM","EOH","AC","RE","HE"],"SPS","AE",["fl","bp","rv"],"tc",["F","H"]]],"파이크":[["S",["BOM","BD","YG","DUSK","SF","EON"],"ACB","EL",["si","ca","zw"],"bp",["F","H"]]],"트린다미어":[["B",["YTW","BG","BRK","DR","IE","MS"],"GMG","LTm",["br","cg","la"],"nc",["F","G"]]],"우르곳":[["B",["BC","PS","STG","TM","OB","AT"],"AA","EM",["dem","bp","og"],"br",["F","I"]]],"진":[["D",["TC","BG","IE","RFC","DR","GF"],"GMG","DH",["br","cg","lb"],"nc",["F","E"]]],"케일":[["B",["NT","BM","DD","RD","IO","VS"],"SPS","LTm",["br","cg","la"],"bp",["F","I"]]],"피즈":[["M",["LB","BM","IO","RD","ZH","VS"],"SPS","FF",["si","ca","ec"],"bp",["F","I"]]],"아트록스":[["B",["EC","PS","SSK","STG","DDN","AT"],"AA","CQ",["dem","bp","og"],"si",["F","I"]]],"레넥톤":[["B",["BRK","PS","TF","STG","HB","AT"],"AA","CQ",["dem","sw","og"],"br",["F","B"]]],"노라":[["M",["LE","BM","IO","RD","MAL","VS"],"SPS","ACt",["bo","tc","sc"],"bp",["F","G"]],["S",["BMS","BM","LT","RCS","BV","RD"],"SPS","ACt",["si","ca","ec"],"tc",["F","I"]]],"미스 포츈":[["D",["TC","GG","BTH","DR","IE","SF"],"IT","EM",["br","cg","la"],"bp",["F","G"]]],"이블린":[["J",["LB","BM","IO","RD","ZH","VS"],"SPS","FS",["si","ca","ec"],"tc",["F","S"]]],"렝가":[["J",["ER","BD","BTH","MR","IE","GA"],"ACB","FS",["br","cg","la"],"si",["F","S"]]],"야스오":[["M",["BRK","BG","ISB","DR","IE","DDN"],"GMG","LTm",["br","cg","la"],"bp",["F","I"]],["B",["BRK","BG","ISB","DR","IE","GA"],"GMG","GU",["cc","sw","og"],"br",["F","I"]]],"가렌":[["B",["BC","PS","DSU","STB","STG","AT"],"AA","CQ",["dem","sw","og"],"ax",["F","I"]]],"트리스타나":[["D",["YTW","GG","IE","NQ","DR","BTH"],"IT","LTm",["br","cg","la"],"bp",["F","B"]]],"유나라":[["D",["KS","BG","RH","IE","DR","ISB"],"GMG","LTm",["br","cg","la"],"bp",["F","G"]]],"알리스타":[["S",["BOM","PS","YT","RV","GS","AT"],"AA","IOv",["us","sw","og"],"hf",["F","H"]]],"룰루":[["S",["BOM","IB","AC","RE","HE","SFW"],"CL","AE",["fl","bp","rv"],"tc",["F","H"]]],"직스":[["M",["LE","BM","IO","RD"],"SPS","ACt",["bo","tc","sc"],"bp",["F","G"]]],"제이스":[["B",["YG","BD","MUR","SG"],"GMG","CQ",["br","cg","la"],"si",["F","B"]]],"리 신":[["J",["YG","GG","TF","SG","DDN","GA"],"IT","CQ",["bz","cg","la"],"og",["F","S"]]],"유미":[["S",["BMS","IB","EOH","AC","RE","SFW"],"CL","AE",["ax","tc","sc"],"rv",["F","H"]]],"블리츠크랭크":[["S",["BOM","PS","YT","LIS","ZC","AT"],"AA","IOv",["fl","sw","og"],"hf",["F","H"]]],"아칼리":[["M",["LB","BM","IO","HRB","RD","VS"],"SPS","FF",["si","hu","ec"],"bp",["F","B"]]],"그레이브즈":[["J",["TC","GG","ER","MR","IE"],"IT","FF",["br","cg","la"],"og",["F","S"]]],"드레이븐":[["D",["BTH","BG","TC","IE"],"GMG","CQ",["br","cg","la"],"bp",["F","E"]]],"마스터 이":[["J",["KS","GG","TC","DR","IE","ISB"],"IT","LTm",["br","cg","la"],"og",["F","S"]]],"질리언":[["S",["BOM","IB","HE","AC","RE","OT"],"CL","AE",["fl","bp","rv"],"tc",["F","H"]],["M",["ROA","BM","SE","RD"],"CL","PR",["bo","tc","sc"],"bp",["F","I"]]],"카밀":[["B",["DSU","PS","HB","DDN","STG","AT"],"AA","GU",["dem","sw","og"],"sc",["F","I"]]],"벡스":[["M",["LE","BM","IO","RD","ZH","VS"],"SPS","EL",["si","ca","ec"],"tc",["F","I"]]],"라칸":[["S",["BOM","IB","ZC"],"CL","IOv",["us","bp","og"],"tc",["F","H"]]],"바이":[["J",["TF","PS","SSK","STG","DDN","GA"],"AA","CQ",["br","cg","lh"],"og",["F","S"]]],"리븐":[["B",["EC","PS","SSK","GD","SG","GA"],"AA","CQ",["dem","bp","ps"],"si",["F","I"]]],"헤카림":[["J",["TF","GG","MUR","SOS","SG","DDN"],"IT","PR",["bz","cg","lb"],"ce",["G","S"]]],"아크샨":[["M",["TC","BG","IE","DR"],"GMG","EM",["br","cg","la"],"si",["F","I"]]],"라이즈":[["M",["ROA","BM","SE","RD","ZH","VS"],"SPS","PR",["mb","af","sc"],"bp",["F","I"]]],"카타리나":[["M",["LB","BM","IO","ZH","STS","VS"],"SPS","FS",["si","ca","ec"],"bp",["F","B"]]],"비에고":[["J",["KS","GG","TC","ISB","DR","GA"],"IT","CQ",["br","cg","la"],"si",["F","S"]]],"루시안":[["D",["ER","BG","NQ","IE","DR","BTH"],"GMG","EM",["br","cg","lb"],"si",["F","E"]]],"나서스":[["B",["DSU","PS","SSK","FH","UD","AT"],"AA","GU",["dem","sw","og"],"tc",["F","G"]]],"멜":[["M",["BT","BM","IO","ZH","RD","VS"],"SPS","ACt",["bo","tc","sc"],"bp",["F","I"]],["S",["BMS","BM","LE","IO","ZH","RD"],"SPS","FS",["cs","ca","ec"],"tc",["F","H"]]],"이렐리아":[["B",["BRK","GG","HB","WE","DDN","GA"],"IT","CQ",["dem","bp","og"],"si",["F","B"]]]};
+
+const TYPE={F:'전사',A:'물리 암살자',C:'치명타 원딜',O:'적중 원딜',L:'물리 스킬 딜러',Y:'치명타 근접',M:'마법사',D:'지속 딜 마법사',K:'마법 암살자',G:'마법 전사',T:'탱커',W:'탱커 서포터',E:'유틸 서포터'};
+const LANE={B:'바론',J:'정글',M:'미드',D:'드래곤',S:'서포터'};
+const BOOTSET={PS:1,MT:1,BM:1,BG:1,IB:1,GG:1,BD:1};
+// 가이드 자료가 없는 챔피언용 유형별 기본 빌드
+const FALL={F:['BC','PS','STG','DSU','DDN','GA'],A:['YG','BD','DUSK','SG','EON','GA'],C:['YTW','BG','NQ','IE','DR','BTH'],O:['BRK','BG','GR','TER','WE','GA'],
+ L:['YG','BD','MUR','SG','EON','GA'],Y:['BRK','BG','ISB','IE','DR','GA'],M:['LE','BM','IO','RD','ZH','VS'],D:['BT','BM','RCS','LT','ZH','RD'],
+ K:['LB','BM','IO','RD','ZH','VS'],G:['RM','BM','LT','ZH','RD','VS'],T:['HS','PS','SA','TM','FN','AT'],W:['BOM','PS','LIS','ZC','KV','AT'],E:['BMS','IB','AC','RE','HE','SFW']};
+const FALLUP={PS:'AA',MT:'CLC',BM:'SPS',BG:'GMG',IB:'CL',GG:'IT',BD:'ACB'};
+const FALLKEY={F:'CQ',A:'EL',C:'LTm',O:'LTm',L:'FF',Y:'LTm',M:'EL',D:'CQ',K:'EL',G:'CQ',T:'GU',W:'IOv',E:'AE'};
+// 가이드 빌드가 6개 미만일 때 채우는 후반 아이템
+const FILLC={F:['STG','DDN','GA','AT','BC'],A:['SG','EON','GA','SF'],C:['IE','DR','BTH','GA','ISB'],O:['TER','WE','GA','BRK','RH'],L:['SG','EON','GA','TC'],
+ Y:['IE','DR','GA','DDN'],M:['IO','RD','ZH','VS'],D:['ZH','RD','VS','LT'],K:['RD','ZH','VS','IO'],G:['ZH','RD','VS','LT'],T:['TM','FN','AT','UD','GS'],W:['ZC','KV','AT','FH','LIS'],E:['RE','AC','HE','SFW']};
+const inS=(s,x)=>s.indexOf(x)>=0;
+const names=a=>a.map(c=>c.n).join(', ');
+const itemName=c=>{const i=ITEM[c];return i?(i[2]?i[0]+' ('+i[1]+')':i[0]):c;};
+const runeName=c=>{const r=RUNE[c];return r?(r[3]?r[0]+' ('+r[1]+')':r[0]):c;};
+
+function profile(list){
+  const p={n:list.length,ap:.5,cc:0,heal:0,healers:[],tanks:[],burst:[],aa:[],crit:[],shield:[],poke:[],supp:[],apBurst:0,adBurst:0};
+  let w=0,m=0;
+  list.forEach(c=>{
+    const wt=c.ar==='E'?.4:(c.ar==='T'||c.ar==='W')?.6:1;
+    w+=wt;m+=wt*(c.d==='M'?1:c.d==='X'?.5:0);
+    p.cc+=c.cc;p.heal+=c.h;
+    if(c.h>0)p.healers.push(c);
+    if(inS(c.f,'t'))p.tanks.push(c);
+    if(inS(c.f,'b')){p.burst.push(c);c.d==='M'?p.apBurst++:p.adBurst++;}
+    if(inS(c.f,'a'))p.aa.push(c);
+    if(inS(c.f,'c'))p.crit.push(c);
+    if(inS(c.f,'s'))p.shield.push(c);
+    if(inS(c.f,'p'))p.poke.push(c);
+    if(inS(c.f,'x'))p.supp.push(c);
+  });
+  if(w>0)p.ap=m/w;
+  return p;
+}
+
+function baseBuild(me,laneIdx){
+  const list=BUILDS[me.n],t=me.ar;
+  if(!list){const it=FALL[t].slice(),bt=it.find(c=>BOOTSET[c]);return {has:false,lanes:[],lane:'',items:it,up:FALLUP[bt]||'',key:FALLKEY[t],prim:[],sec:'',spells:[]};}
+  const b=list[Math.min(laneIdx||0,list.length-1)],f=list[0];
+  const items=(b[1].length?b[1]:f[1]).slice();
+  FILLC[t].forEach(c=>{if(items.length<6&&items.indexOf(c)<0)items.push(c);});
+  const key=b[3]||f[3];
+  return {has:true,lanes:list.map(x=>x[0]),lane:b[0],items,up:b[2]||f[2],key,prim:b[3]?b[4]:f[4],sec:b[3]?b[5]:f[5],spells:b[6].length?b[6]:f[6],given:(b[1].length?b[1]:f[1]).length};
+}
+
+function recommend(me,enemies,allies,laneIdx){
+  const e=profile(enemies),a=profile(allies),t=me.ar,base=baseBuild(me,laneIdx);
+  const mage=inS('MDKG',t),tank=inS('TW',t),squishy=inS('ACOLMDKE',t);
+  const pct=Math.round(e.ap*100),known=e.n>=2;
+  const cand={},notes=[];
+  const add=(code,score,why)=>{if(!code)return;const c=cand[code];if(!c)cand[code]={code,score,why:[why]};else{c.score=Math.max(c.score,score)+5;c.why.push(why);}};
+  const pick=map=>map[t];
+
+  // 아군 조합
+  const front=allies.filter(c=>inS(c.f,'t')||inS('FTW',c.ar));
+  let boost=0;
+  if(allies.length>=3&&front.length===0){
+    if(squishy){boost=15;notes.push('아군에 앞라인이 없어 내가 먼저 물립니다. 생존 아이템 우선순위를 올렸습니다.');}
+    else if(inS('FYG',t)){notes.push('아군에 앞라인이 없어 내가 앞에서 맞아야 합니다. 방어 아이템을 한 칸 넣었습니다.');add(t==='G'?'ZH':'DDN',62,'아군 앞라인 부재');}
+  }
+  const team=allies.concat([me]);
+  if(team.length>=4){
+    if(team.every(c=>c.d==='P')){notes.push('아군 피해가 전부 물리입니다. 상대가 방어력을 올리기 쉬우니 관통 아이템을 앞당기세요.');
+      add(pick({F:'BC',A:'SG',L:'SG',C:'DR',Y:'DR',O:'TER'}),68,'아군 전원 물리 피해 → 상대 방어력 대비');}
+    if(team.every(c=>c.d==='M')){notes.push('아군 피해가 전부 마법입니다. 상대가 마법 저항력을 올리기 쉬우니 관통을 앞당기세요.');
+      if(mage)add('VS',70,'아군 전원 마법 피해 → 상대 마법 저항력 대비');}
+  }
+
+  if(e.n>0){
+    if(e.heal>=2){
+      const sc=e.heal>=4?92:e.heal===3?85:60;
+      add(pick({F:'CC',Y:'CC',A:'CC',L:'CC',C:'MR',O:'MR',M:'MOR',D:'MOR',K:'MOR',G:'MOR',T:'TM',W:'TM'}),sc,'치유 감소 필요: '+names(e.healers));
+    }
+    if(e.shield.length>=2)add(pick({F:'SF',A:'SF',L:'SF',M:'OT',D:'OT',K:'OT',G:'OT',E:'OT'}),e.shield.length>=3?72:55,'보호막 약화: '+names(e.shield));
+    if(e.tanks.length>=1){
+      const sc=e.tanks.length>=3?90:e.tanks.length===2?82:48,why='앞라인 '+e.tanks.length+'명: '+names(e.tanks);
+      add(pick({F:'DSU',A:'SG',L:'SG',C:'DR',Y:'DR',O:'TER',M:'VS',D:'VS',K:'VS',G:'VS'}),sc,why);
+      if((t==='M'||t==='K')&&e.tanks.length>=2)add('LT',sc-12,'체력 높은 적에게 체력 비례 피해');
+    }
+    if(known&&e.ap>=.6){
+      const sc=e.ap>=.75?90:78,why='적 피해의 약 '+pct+'%가 마법';
+      add(pick({F:'MAW',Y:'MAW',A:'MAW',L:'MAW',C:'MAW',O:'WE',M:'BV',D:'BV',K:'BV',G:'BV',T:'FN',W:'FN'}),sc,why);
+      if(tank&&e.ap>=.75)add('KR',80,'마법 피해가 압도적 → 마법 보호막');
+    }
+    if(known&&e.ap<=.35){
+      const why='적 피해의 약 '+(100-pct)+'%가 물리';
+      add(pick({F:'DDN',Y:'DDN',A:'GA',L:'GA',C:'GA',O:'GA',M:'ZH',D:'ZH',K:'ZH',G:'ZH',T:'TM',W:'FH'}),inS('FYMDKG',t)?80:62,why);
+    }
+    if(e.crit.length>=2&&(tank||t==='F'))add('RO',e.crit.length>=3?88:76,'치명타 딜러 '+e.crit.length+'명: '+names(e.crit));
+    if(e.aa.length>=3&&tank)add('FH',74,'평타 의존 딜러 '+e.aa.length+'명 → 공격 속도 감소');
+    if(e.burst.length>=1&&squishy){
+      const sc=45+e.burst.length*13+boost,why='나를 노리는 돌진·암살: '+names(e.burst);
+      if(mage)add(e.adBurst>=e.apBurst?'ZH':'BV',sc,why);
+      else if(t==='C')add('ISB',sc,why);
+      else if(t==='E')add('ZH',sc-15,why);
+      else add('GA',sc,why);
+    }
+    if((e.cc>=8||e.supp.length)&&inS('COLYA',t))add('MS',e.supp.length?85:e.cc>=10?82:70,e.supp.length?'제압기 해제: '+names(e.supp):'군중 제어가 매우 많음 (CC 지수 '+e.cc+')');
+  }
+
+  // 가이드 빌드에 조합 대응을 얹는다: 이미 들어 있으면 강조, 없으면 뒤쪽 칸부터 교체
+  const items=base.items.slice(),bootIdx=items.findIndex(c=>BOOTSET[c]);
+  const rows=items.map((c,i)=>({code:c,tag:i===bootIdx?'boot':'base',why:'',score:0}));
+  const list=Object.values(cand).sort((x,y)=>y.score-x.score),extra=[];
+  list.forEach(c=>{const at=items.indexOf(c.code);if(at>=0){rows[at].keep=true;rows[at].why=c.why.join(' / ');rows[at].score=c.score;c.done=true;}});
+  // 교체는 빌드의 마지막 두 칸에서만 한다. 앞쪽 핵심 아이템은 건드리지 않는다
+  const flex=items.map((c,i)=>i).filter(i=>i!==bootIdx).slice(-2).reverse();
+  let fi=0,swaps=0;
+  list.forEach(c=>{
+    if(c.done)return;
+    if(c.score>=60&&swaps<2){
+      while(fi<flex.length&&rows[flex[fi]].keep)fi++;
+      if(fi<flex.length){const s=flex[fi++];rows[s]={code:c.code,tag:'swap',why:c.why.join(' / '),was:items[s],score:c.score};swaps++;return;}
+    }
+    extra.push(c);
+  });
+
+  // 신발
+  let up=base.up;
+  if(bootIdx>=0){
+    const b=items[bootIdx],r=rows[bootIdx];
+    const wantMerc=e.n>0&&(e.cc>=8||(known&&e.ap>=.6&&e.cc>=5)),wantSteel=known&&e.ap<=.4&&e.aa.length>=2;
+    r.why=base.has?'가이드 기본 신발':'유형 기본 신발';
+    if(b==='PS'&&wantMerc&&!wantSteel){r.code='MT';r.was='PS';r.tag='bootswap';up='CLC';r.why=e.cc>=8?'군중 제어가 많음 (CC 지수 '+e.cc+')':'마법 피해 '+pct+'%에 군중 제어까지 있음';}
+    else if(b==='MT'&&wantSteel&&!wantMerc){r.code='PS';r.was='MT';r.tag='bootswap';up='AA';r.why='평타 딜러 '+e.aa.length+'명의 물리 피해 대비';}
+    else if(b==='PS'&&wantSteel)r.why='평타 딜러 '+e.aa.length+'명 상대로 그대로 좋음';
+    else if(b==='MT'&&wantMerc)r.why='군중 제어와 마법 피해 상대로 그대로 좋음';
+    else if(wantMerc&&inS('GKAMD',t))notes.push('군중 제어가 많습니다. 자주 묶여 죽으면 신발을 헤르메스의 발걸음으로 바꾸는 것도 방법입니다.');
+  }
+
+  // 룬: 가이드 기본에서 같은 줄의 뼈 방패와 재생의 바람만 조합에 맞춰 바꾼다
+  const runes=[base.key].concat(base.prim,base.sec?[base.sec]:[]).map((c,i)=>({code:c,slot:i===0?'key':i<=base.prim.length?'prim':'sec',why:''}));
+  runes.forEach(r=>{
+    if(r.code==='bp'&&e.poke.length>=2&&e.burst.length<2){r.was='bp';r.code='sw';r.why='견제 '+e.poke.length+'명: '+names(e.poke);}
+    else if(r.code==='sw'&&e.burst.length>=2){r.was='sw';r.code='bp';r.why='순간 폭딜 '+e.burst.length+'명: '+names(e.burst);}
+  });
+  if(e.cc>=8&&runes.some(r=>r.code==='og'))notes.push('군중 제어가 많습니다. 결의 룬의 과잉성장 자리에 끈기 (Perseverance)를 고려하세요.');
+
+  return {e,a,type:TYPE[t],has:base.has,lanes:base.lanes,lane:base.lane,given:base.given||0,rows,up,runes,spells:base.spells,extra,notes,pct};
+}
+
+/* 챔피언 선택 화면에서 뽑은 글자를 조합으로 바꾼다.
+   LEFT / RIGHT 줄로 나뉘어 있으면 왼쪽은 우리 팀, 오른쪽은 적.
+   나뉘어 있지 않으면 "플레이어 N" 바로 옆 줄의 챔피언을 적으로 본다. */
+const NAMEKEY={};CH.forEach(c=>NAMEKEY[c.n.replace(/\s/g,'')]=c.n);
+function lev1(a,b){
+  if(a===b)return true;
+  const la=a.length,lb=b.length;if(Math.abs(la-lb)>1)return false;
+  let i=0;while(i<la&&i<lb&&a[i]===b[i])i++;
+  if(la===lb)return a.slice(i+1)===b.slice(i+1);
+  return la>lb?a.slice(i+1)===b.slice(i):a.slice(i)===b.slice(i+1);
+}
+function matchChamp(line){
+  const s=String(line).replace(/[^가-힣0-9]/g,'');
+  if(!s)return null;
+  if(NAMEKEY[s])return NAMEKEY[s];
+  if(s.length<4)return null;
+  let hit=null;
+  for(const k in NAMEKEY){if(k.length>=4&&lev1(k,s)){if(hit)return null;hit=NAMEKEY[k];}}
+  return hit;
+}
+function parseDraft(text,nick){
+  const lines=String(text||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  const L=[],R=[],U=[];let side=null,marked=false;
+  lines.forEach(l=>{
+    if(/^(L|LEFT|왼쪽)\s*:?$/i.test(l)){side='L';marked=true;return;}
+    if(/^(R|RIGHT|오른쪽)\s*:?$/i.test(l)){side='R';marked=true;return;}
+    (side==='L'?L:side==='R'?R:U).push(l);
+  });
+  const key=s=>String(s||'').replace(/\s/g,'').toLowerCase(),nk=key(nick);
+  const uniq=a=>a.filter((x,i)=>a.indexOf(x)===i);
+  let ally=[],enemy=[],me='';
+  const findMe=(arr,isAlly)=>{
+    if(!nk)return '';
+    const at=arr.findIndex(l=>{const k=key(l);return k.indexOf(nk)>=0||(k.length>=4&&nk.indexOf(k)===0);});
+    if(at<0)return '';
+    for(const d of [-1]){const c=arr[at+d]&&matchChamp(arr[at+d]);if(c&&isAlly(c))return c;}
+    return '';
+  };
+  if(marked){
+    ally=uniq(L.map(matchChamp).filter(Boolean));
+    enemy=uniq(R.map(matchChamp).filter(Boolean)).filter(c=>ally.indexOf(c)<0);
+    me=findMe(L,()=>true);
+  }else{
+    return {me:'',team:[],allies:[],enemies:[],unmarked:uniq(U.map(matchChamp).filter(Boolean))};
+  }
+  ally=ally.slice(0,5);enemy=enemy.slice(0,5);
+  return {me,team:ally,allies:ally.filter(c=>c!==me),enemies:enemy};
+}
+if(typeof module!=='undefined')module.exports={CH,BY,BUILDS,ITEM,RUNE,recommend,profile,parseDraft,matchChamp,itemName,runeName};
+</script>
+
+<script>
+(function(){
+  const $=id=>document.getElementById(id);
+  const LANES=[['','전체'],['B','바론'],['J','정글'],['M','미드'],['D','드래곤'],['S','서포터']];
+  const TEAM={me:'내 챔피언',enemy:'적',ally:'아군'};
+  const S={me:'아리',enemy:['다리우스','리 신','제드','징크스','소라카'],ally:['','','',''],active:'enemy',view:'result',lane:'',q:'',example:true};
+  let recent=[];
+  try{recent=JSON.parse(localStorage.getItem('wr-recent')||'[]').filter(n=>BY[n]);}catch(err){recent=[];}
+
+  // 이미지: 라이엇 공식 데이터 서버에서 이름으로 찾는다. 못 불러오면 글자 타일로 표시한다.
+  const DD='https://ddragon.leagueoflegends.com';
+  const IMG={champ:{},item:{},rune:{},ok:false};
+  const norm=s=>String(s).replace(/\s*\(.*\)\s*$/,'').replace(/[\s'’.:]/g,'').toLowerCase();
+  async function loadImages(){
+    try{
+      let v='16.23.1';
+      try{v=(await (await fetch(DD+'/api/versions.json')).json())[0]||v;}catch(err){}
+      const base=DD+'/cdn/'+v,get=u=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.json();});
+      const res=await Promise.all([get(base+'/data/ko_KR/champion.json'),get(base+'/data/en_US/item.json').catch(()=>null),get(base+'/data/en_US/runesReforged.json').catch(()=>null)]);
+      Object.values(res[0].data).forEach(c=>{IMG.champ[norm(c.name)]=base+'/img/champion/'+c.image.full;});
+      if(res[1])Object.keys(res[1].data).sort((x,y)=>x.length-y.length||x-y).forEach(k=>{const it=res[1].data[k],n=norm(it.name);if(!IMG.item[n])IMG.item[n]=base+'/img/item/'+it.image.full;});
+      if(res[2])res[2].forEach(tr=>tr.slots.forEach(sl=>sl.runes.forEach(r=>{IMG.rune[norm(r.name)]=DD+'/cdn/img/'+r.icon;})));
+      IMG.ok=true;render();
+    }catch(err){}
+  }
+
+  const CHO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+  const cho=s=>Array.from(s).map(ch=>{const k=ch.charCodeAt(0)-0xAC00;return k>=0&&k<11172?CHO[Math.floor(k/588)]:ch;}).join('');
+  const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+  const group=c=>inS('TW',c.ar)?'gT':c.ar==='E'?'gE':c.d==='M'?'gM':'gP';
+  const img=(kind,name)=>{const u=IMG[kind][norm(name)];return u?'<img src="'+u+'" alt="" loading="lazy" onerror="this.parentNode.classList.add(\'noimg\');var p=this.closest(\'.tile,.slot\');if(p)p.classList.add(\'noimg\');this.remove()">':'';};
+  const ico=(kind,name,round)=>{const i=img(kind,name);return '<span class="ico'+(round?' round':'')+'">'+(i||esc(norm(name).charAt(0)))+'</span>';};
+  const count=a=>a.filter(Boolean).length;
+
+  function slot(kind,i,n,next){
+    const i2=n?img('champ',n):'';
+    return '<button type="button" class="slot '+kind+(n?' filled':'')+(n&&!i2?' noimg':'')+(next?' next':'')+'" data-k="'+kind+'" data-i="'+i+'" aria-label="'+(n?esc(n)+' 빼기':TEAM[kind]+' 고르기')+'">'+(n?i2+'<span class="cap">'+esc(n)+'</span>':'+')+'</button>';
+  }
+  function nextIndex(k){return k==='me'?(S.me?-1:0):S[k].indexOf('');}
+  function drawBoard(){
+    const picking=S.view==='pick',nx=k=>picking&&S.active===k?nextIndex(k):-1;
+    let h='<div class="meslot">'+slot('me',0,S.me,nx('me')===0)+'<span class="melabel'+(picking&&S.active==='me'?' on':'')+'">나</span></div><div class="teams">';
+    ['enemy','ally'].forEach(k=>{
+      h+='<div class="team"><button type="button" class="tl '+k+(picking&&S.active===k?' on':'')+'" data-team="'+k+'">'+(k==='enemy'?'적':'아군')+'</button>'+S[k].map((n,i)=>slot(k,i,n,nx(k)===i)).join('')+(k==='ally'?'<span></span>':'')+'</div>';
+    });
+    $('board').innerHTML=h+'</div>';
+  }
+
+  function tags(c){
+    const t=[];
+    if(c.h>=2)t.push('회복');if(inS(c.f,'b'))t.push('돌진');if(inS(c.f,'x'))t.push('제압');
+    if(c.cc>=3)t.push('CC');if(inS(c.f,'t'))t.push('앞라인');if(inS(c.f,'c'))t.push('치명타');
+    if(inS(c.f,'p'))t.push('견제');if(inS(c.f,'s'))t.push('보호막');
+    return t.slice(0,2);
+  }
+
+  function drawPick(){
+    const k=S.active,n=k==='me'?(S.me?1:0):count(S[k]),max=k==='me'?1:S[k].length;
+    const used=[S.me].concat(S.enemy,S.ally).filter(Boolean),q=S.q.replace(/\s/g,'');
+    const tile=c=>{const i2=img('champ',c.n);return '<button type="button" class="tile '+group(c)+(i2?'':' noimg')+'" data-n="'+esc(c.n)+'"'+(used.indexOf(c.n)>=0?' disabled':'')+'><span class="face">'+(i2||esc(c.n))+'</span><span class="nm">'+esc(c.n)+'</span></button>';};
+    const list=CH.filter(c=>(!S.lane||inS(c.la,S.lane))&&(!q||inS(c.n.replace(/\s/g,''),q)||inS(cho(c.n.replace(/\s/g,'')),q)));
+    let g='';
+    if(k==='me'&&S.cand)g+='<div class="sub">스크린샷에서 찾은 우리 팀입니다. 내 챔피언을 누르세요.</div>'+S.cand.map(x=>tile(BY[x])).join('')+'<div class="sub">전체</div>';
+    else if(k==='me'&&!q&&!S.lane&&recent.length)g+='<div class="sub">최근에 고른 챔피언</div>'+recent.map(x=>tile(BY[x])).join('')+'<div class="sub">전체</div>';
+    g+=list.length?list.map(tile).join(''):'<div class="sub">일치하는 챔피언이 없습니다. 이름이나 초성을 다시 확인하세요.</div>';
+    const title=k==='me'?'내 챔피언을 고르세요':k==='enemy'?'적 챔피언을 누르세요':'아군 챔피언을 누르세요';
+    $('view').innerHTML='<div class="pickhead"><strong>'+title+'</strong><span>'+(k==='me'?'':n+' / '+max+' · 누르는 순서대로 채워집니다')+'</span></div>'
+      +'<input id="q" type="search" placeholder="이름 또는 초성 (예: ㅇㅅㅇ)" autocomplete="off" value="'+esc(S.q)+'">'
+      +'<div class="chips">'+LANES.map(l=>'<button type="button" class="chip'+(S.lane===l[0]?' on':'')+'" data-l="'+l[0]+'">'+l[1]+'</button>').join('')+'</div>'
+      +'<div class="grid" id="grid">'+g+'</div>';
+    $('q').addEventListener('input',ev=>{S.q=ev.target.value;const pos=ev.target.selectionStart;drawPick();const el=$('q');el.focus();try{el.setSelectionRange(pos,pos);}catch(err){}});
+    $('dock').innerHTML=(k!=='enemy'?'<button type="button" class="btn" data-go="enemy">적 고르기</button>':'<button type="button" class="btn" data-go="ally">아군 고르기</button>')
+      +'<button type="button" class="btn main" data-go="result"'+(S.me?'':' disabled')+'>추천 보기'+(S.me?' (적 '+count(S.enemy)+'명)':'')+'</button>';
+  }
+
+  function drawResult(){
+    const me=BY[S.me];
+    if(!me){S.view='pick';S.active='me';return render();}
+    const en=S.enemy.filter(Boolean).map(n=>BY[n]),al=S.ally.filter(Boolean).map(n=>BY[n]);
+    const r=recommend(me,en,al,S.laneIdx||0),e=r.e;
+    let h='';
+    h+='<section class="panel"><h2>적 조합'+(S.example?' (예시)':'')+'</h2>';
+    if(!e.n)h+='<p class="note">적을 넣으면 조합에 맞춰 추천이 바뀝니다. 지금은 '+esc(S.me)+' 기본 빌드입니다.</p>';
+    else{
+      h+='<div class="threats">'+en.map(c=>{const tg=tags(c);return '<div class="threat"><span class="face">'+(img('champ',c.n)||esc(c.n))+'</span><span class="tg">'+(tg.length?'<b>'+tg.join(' · ')+'</b>':(c.d==='M'?'마법':c.d==='X'?'혼합':'물리'))+'</span></div>';}).join('')+'</div>';
+      const ap=r.pct,ad=100-ap;
+      h+='<div class="bar" role="img" aria-label="물리 '+ad+'퍼센트, 마법 '+ap+'퍼센트">'+(ad?'<span class="ad" style="width:'+ad+'%">물리 '+ad+'%</span>':'')+(ap?'<span class="ap" style="width:'+ap+'%">마법 '+ap+'%</span>':'')+'</div><div class="facts">';
+      const f=(txt,lv)=>{h+='<span class="fact'+(lv?' '+lv:'')+'">'+txt+'</span>';};
+      f('군중 제어 '+(e.cc>=8?'많음':e.cc>=5?'보통':'적음'),e.cc>=8?'hot':e.cc>=5?'mid':'');
+      f('회복 '+(e.heal>=3?'많음':e.heal>=2?'있음':'적음'),e.heal>=3?'hot':e.heal>=2?'mid':'');
+      f('앞라인 '+e.tanks.length+'명',e.tanks.length>=2?'mid':'');
+      f('돌진·암살 '+e.burst.length+'명',e.burst.length>=2?'hot':e.burst.length?'mid':'');
+      if(e.aa.length>=3)f('평타 딜러 '+e.aa.length+'명','mid');
+      if(e.shield.length>=2)f('보호막 '+e.shield.length+'명','mid');
+      if(e.poke.length>=2)f('견제 '+e.poke.length+'명','mid');
+      h+='</div>';
+    }
+    h+='</section>';
+    // 라인 선택
+    if(r.lanes.length>1)h+='<div class="chips" style="padding:12px 0 0">'+r.lanes.map((l,i)=>'<button type="button" class="chip'+((S.laneIdx||0)===i?' on':'')+'" data-lane="'+i+'">'+LANE[l]+' 빌드</button>').join('')+'</div>';
+    // 룬
+    const rn=c=>ico('rune',RUNE[c]?RUNE[c][1]:c,true);
+    h+='<section class="panel"><h2>룬 · 챔피언 선택 중에 설정</h2>';
+    r.runes.forEach(x=>{
+      const R=RUNE[x.code]||[],kind=x.slot==='key'?'핵심 룬':(R[2]||'')+(x.slot==='sec'?' · 보조':'');
+      h+='<div class="line">'+rn(x.code)+'<div class="tx"><div class="nm2">'+esc(runeName(x.code))+'<span class="kind">'+kind+'</span></div>'+(x.was?'<div class="why">'+esc(runeName(x.was))+' 대신. '+esc(x.why)+'</div>':'')+'</div>'+(x.was?'<span class="tag rec">교체</span>':'')+'</div>';
+    });
+    if(!r.runes.length||!r.has)h+='<p class="small">이 챔피언은 가이드 자료가 없어 핵심 룬만 유형 기준으로 표시합니다.</p>';
+    if(r.spells.length)h+='<p class="small">소환사 주문: '+r.spells.map(s=>SPELL[s]).join(', ')+'</p>';
+    h+='</section>';
+    // 아이템
+    const tagOf=x=>x.tag==='boot'?['core','신발']:x.tag==='bootswap'?['rec','신발 교체']:x.tag==='swap'?(x.score>=80?['must','교체 · 필수']:['rec','교체 · 권장']):x.keep?(x.score>=80?['must','핵심']:['rec','중요']):['core','기본'];
+    const whyOf=x=>x.tag==='swap'?itemName(x.was)+' 대신. '+x.why:x.tag==='bootswap'?itemName(x.was)+' 대신. '+x.why:x.why||'가이드 빌드';
+    h+='<section class="panel"><h2>아이템 · '+esc(S.me)+(r.lane?' '+LANE[r.lane]:'')+' ('+esc(r.type)+')</h2><div class="path">'+r.rows.map(x=>{const t=tagOf(x);return '<div class="step">'+ico('item',ITEM[x.code]?ITEM[x.code][1]:x.code)+'<span class="tag '+t[0]+'">'+t[1].replace('교체 · ','')+'</span></div>';}).join('')+'</div>';
+    h+=r.rows.map(x=>{const t=tagOf(x);return '<div class="line">'+ico('item',ITEM[x.code]?ITEM[x.code][1]:x.code)+'<div class="tx"><div class="nm2">'+esc(itemName(x.code))+'</div><div class="why">'+esc(whyOf(x))+'</div></div><span class="tag '+t[0]+'">'+t[1]+'</span></div>';}).join('');
+    if(r.up)h+='<p class="small">신발 강화: '+esc(itemName(r.up))+'</p>';
+    if(r.extra.length)h+='<p class="small">상황에 따라 고려: '+r.extra.map(x=>esc(itemName(x.code))+' ('+esc(x.why[0])+')').join(', ')+'</p>';
+    h+='<p class="small">'+(r.has?'기본 빌드와 룬은 wr-meta.com '+esc(S.me)+' 가이드(패치 7.3)에서 가져왔고, 교체와 강조는 입력한 조합으로 계산했습니다.'+(r.given&&r.given<6?' 가이드에 '+r.given+'개까지만 나와 있어 나머지는 유형 기준으로 채웠습니다.':''):'이 챔피언은 가이드 자료가 없어 '+esc(r.type)+' 유형의 일반 빌드를 보여줍니다.')+'</p>';
+    h+='</section>';
+    if(r.notes.length)h+='<section class="panel"><h2>조합 메모</h2>'+r.notes.map(n=>'<p class="note">'+esc(n)+'</p>').join('')+'</section>';
+    $('view').innerHTML=h;
+    $('dock').innerHTML='<button type="button" class="btn" data-go="reset">새 게임</button><button type="button" class="btn" data-go="ally">아군 '+(count(S.ally)?'수정':'추가')+'</button><button type="button" class="btn main" data-go="enemy">적 수정</button>';
+  }
+
+  function render(){
+    if(S.view==='result'&&!S.me){S.view='pick';S.active='me';}
+    drawBoard();
+    $('auto').hidden=S.view!=='pick';
+    if(S.view==='pick')drawPick();else drawResult();
+    $('foot').textContent=S.view==='result'?'빌드 자료: wr-meta.com 챔피언 가이드, 패치 7.3 기준.'+(IMG.ok?' 이미지는 PC 리그 오브 레전드 것이라 와일드 리프트와 조금 다를 수 있습니다.':''):'';
+  }
+  function go(k){
+    if(k==='reset'){S.cand=null;S.me='';S.enemy=['','','','',''];S.ally=['','','',''];S.example=false;S.active='me';S.view='pick';}
+    else if(k==='result')S.view='result';
+    else{S.active=k;S.view='pick';}
+    S.q='';S.lane='';render();window.scrollTo(0,0);
+  }
+  function choose(n){
+    S.example=false;
+    const k=S.active;if(k==='me')S.laneIdx=0;
+    if(k==='me'&&S.cand&&S.cand.indexOf(n)>=0){
+      S.me=n;S.ally=S.cand.filter(x=>x!==n).slice(0,4);while(S.ally.length<4)S.ally.push('');S.cand=null;S.view='result';
+    }
+    else if(k==='me'){S.cand=null;S.me=n;recent=[n].concat(recent.filter(x=>x!==n)).slice(0,10);try{localStorage.setItem('wr-recent',JSON.stringify(recent));}catch(err){}S.active='enemy';}
+    else{const i=S[k].indexOf('');if(i<0)return;S[k][i]=n;if(S[k].indexOf('')<0){if(S.me)S.view='result';else S.active='me';}}
+    S.q='';render();
+    if(S.view==='result')window.scrollTo(0,0);
+  }
+  $('board').addEventListener('click',ev=>{
+    const tl=ev.target.closest('.tl');if(tl)return go(tl.dataset.team);
+    const b=ev.target.closest('.slot');if(!b)return;
+    const k=b.dataset.k,i=+b.dataset.i;S.example=false;
+    if(k==='me')S.me='';else S[k][i]='';
+    S.active=k;S.view='pick';S.q='';render();
+  });
+  $('view').addEventListener('click',ev=>{
+    const t=ev.target.closest('.tile');if(t&&!t.disabled)return choose(t.dataset.n);
+    const c=ev.target.closest('.chip');if(!c)return;
+    if(c.dataset.lane!==undefined){S.laneIdx=+c.dataset.lane;drawResult();}else{S.lane=c.dataset.l;drawPick();}
+  });
+  $('dock').addEventListener('click',ev=>{const b=ev.target.closest('.btn');if(b&&!b.disabled)go(b.dataset.go);});
+  // 글자로 채우기: 붙여넣기 또는 주소의 l, r, t, nick 값
+  function applyText(text,nick){
+    const r=parseDraft(text,nick),pad=(a,n)=>{a=a.slice(0,n);while(a.length<n)a.push('');return a;};
+    if(r.unmarked&&r.unmarked.length){$('fillmsg').textContent='챔피언 '+r.unmarked.length+'명을 찾았지만 왼쪽과 오른쪽이 나뉘어 있지 않아 팀을 구분할 수 없습니다. LEFT, RIGHT 줄로 나눠 주세요.';return false;}
+    if(!r.enemies.length&&!r.team.length){$('fillmsg').textContent='챔피언 이름을 찾지 못했습니다. 챔피언 선택 화면에서 뽑은 글자인지 확인하세요.';return false;}
+    S.example=false;S.q='';S.lane='';S.enemy=pad(r.enemies,5);
+    if(r.me){S.me=r.me;S.ally=pad(r.allies,4);S.cand=null;S.view='result';}
+    else if(r.team.length){S.me='';S.ally=['','','',''];S.cand=r.team;S.active='me';S.view='pick';}
+    else{S.active=S.me?'ally':'me';S.view=S.me?'result':'pick';}
+    $('fillmsg').textContent='적 '+r.enemies.length+'명, 우리 팀 '+r.team.length+'명을 찾았습니다.'+(r.me?'':' 내 챔피언은 직접 눌러 주세요.');
+    render();window.scrollTo(0,0);return true;
+  }
+  let nick='';
+  try{nick=localStorage.getItem('wr-nick')||'';}catch(err){}
+  $('nick').value=nick;
+  $('nick').addEventListener('change',ev=>{nick=ev.target.value.trim();try{localStorage.setItem('wr-nick',nick);}catch(err){}});
+  $('fill').addEventListener('click',()=>{nick=$('nick').value.trim();try{localStorage.setItem('wr-nick',nick);}catch(err){}applyText($('ocr').value,nick);});
+  render();
+  try{
+    const p=new URLSearchParams(location.search);
+    if(p.get('nick')){nick=p.get('nick');$('nick').value=nick;}
+    const t=p.get('l')||p.get('r')?'LEFT\n'+(p.get('l')||'')+'\nRIGHT\n'+(p.get('r')||''):p.get('t');
+    if(t)applyText(t,nick);
+  }catch(err){}
+  loadImages();
+})();
+</script>
+</body>
+</html>
